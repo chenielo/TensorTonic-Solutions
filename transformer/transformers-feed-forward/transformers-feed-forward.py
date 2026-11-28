@@ -5,8 +5,6 @@ def feed_forward(x: np.ndarray, W1: np.ndarray, b1: np.ndarray,
     """
     Returns the position-wise feed-forward output.
     """
-    hidden = np.dot(x, W1) + b1 
-    hidden = np.maximum(0, hidden) # ReLU
-    output = np.dot(hidden, W2) + b2 
-    return output 
-    
+    x = np.asarray(x, dtype=np.float64)
+    hidden = np.maximum(0, x@W1+b1)
+    return hidden@W2+b2

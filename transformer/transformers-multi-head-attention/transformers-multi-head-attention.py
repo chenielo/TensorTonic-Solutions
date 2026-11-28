@@ -1,30 +1,39 @@
 import numpy as np
 
-def softmax(x, axis=-1):
-    e_x = np.exp(x-np.max(x, axis=axis, keepdims=True))
-    return e_x / np.sum(e_x, axis=axis, keepdims=True)
 def multi_head_attention(Q: np.ndarray, K: np.ndarray, V: np.ndarray,
                          W_q: np.ndarray, W_k: np.ndarray, W_v: np.ndarray,
                          W_o: np.ndarray, num_heads: int) -> np.ndarray:
     """
     Returns projected multi-head attention outputs.
     """
-    batch_size, seq_len, d_model = Q.shape 
+    Q = np.asarray(Q, dtype=np.float64)
+    K = np.asarray(K, dtype=np.float64)
+    V = np.asarray(V, dtype=np.float64)
+
+    batch, q_len, d_model = Q.shape 
+    k_len = K.shape[1]
     d_k = d_model // num_heads 
 
-    Q = np.dot(Q, W_q)
-    K = np.dot(K, W_k)
-    V = np.dot(V, W_v)
+    #1. Project
+    Qp = Q @ W_q  # batch, q_len, d_model
+    Kp = K @ W_k  # batch, k_len, d_model
+    Vp = V @ W_v  # batch, k_len, d_model 
 
-    #reshape to (batch, num_heads, seq_len, d_k)
-    Q = Q.reshape(batch_size, seq_len, num_heads, d_k).transpose(0, 2, 1, 3)
-    K = K.reshape(batch_size, seq_len, num_heads, d_k).transpose(0, 2, 1, 3)
-    V = V.reshape(batch_size, seq_len, num_heads, d_k).transpose(0, 2, 1, 3)
+    #2. Split into heads 
+    Qh = Qp.reshape(batch, q_len, num_heads, d_k).transpose(0, 2, 1, 3)
+    Kh = Kp.reshape(batch, k_len, num_heads, d_k).transpose(0, 2, 1, 3)
+    Vh = Vp.reshape(batch, k_len, num_heads, d_k).transpose(0, 2, 1, 3)
 
-    scores = np.matmul(Q, K.transpose(0, 1,3, 2))/np.sqrt(d_k)
-    attention_weights = softmax(scores, axis=-1)
-    attention_output = np.matmul(attention_weights, V)
+    #3. Scaled dot-product attention per head
+    scores = Qh @ Kh.transpose(0, 1, 3, 2) / np.sqrt(d_k)  # (batch, heads, q_len, k_len)
+    scores = scores - scores.max(axis=-1, keepdims=True)   # numerical stability
+    weights = np.exp(scores)
+    weights = weights / weights.sum(axis=-1, keepdims = True) 
+    heads = weights @ Vh # (batch, heads, q_len, d_k) 
 
-    attention_output = attention_output.transpose(0, 2, 1, 3).reshape(batch_size, seq_len, d_model)
+    #4. Merge heads: batch, q_len, d_model
+    merged = heads.transpose(0,2,1,3).reshape(batch, q_len, d_model)
 
-    return np.dot(attention_output, W_o)
+    #5. Output projection 
+    
+    return merged @ W_o

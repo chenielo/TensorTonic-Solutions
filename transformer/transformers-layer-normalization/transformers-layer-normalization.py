@@ -1,10 +1,9 @@
-import numpy as np
+import torch
 
-def layer_norm(x: np.ndarray, gamma: np.ndarray, beta: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+def layer_norm(x: torch.Tensor, gamma: torch.Tensor, beta: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
     """
-    Returns the last-axis normalized array.
+    Returns x normalized over the last dimension, then scaled by gamma and shifted by beta, with the shape and dtype of x.
     """
-    x = np.asarray(x, dtype=np.float64)
     mean = x.mean(axis=-1, keepdims=True)
-    var = x.var(axis=-1, keepdims=True)   # population variance (divides by n)
-    return gamma * (x-mean)/np.sqrt(var+eps)+beta
+    var = x.var(axis=-1, keepdims=True, correction=0)
+    return gamma * (x - mean) / torch.sqrt(var + eps) + beta
